@@ -79,3 +79,16 @@ docker compose logs -f tradenuro-paper
 ```
 
 The container is configured with `restart: unless-stopped`, a read-only application filesystem, and a persistent state volume. This is an operational deployment template; it does not mean a cloud server has been provisioned or that a process is currently running.
+
+
+## Historical backtesting milestone
+
+The backtester uses public Binance historical klines (read-only endpoint), evaluates the existing EMA 9/21 + RSI 14 signal at candle close, and fills at the next candle open. It models a 1.5% protective stop, 0.5% risk per trade by default, 2% daily loss lock, 0.10% fee per side, and 0.05% slippage per side. Open positions are marked at estimated liquidation value, including exit costs.
+
+Run a 5,000-candle BTCUSDT 15-minute simulation:
+
+```bash
+PYTHONPATH=. python -m src.tradenuro.backtest_cli --symbol BTCUSDT --interval 15m --candles 5000 --capital 100
+```
+
+The report includes strategy return, buy-and-hold return, maximum drawdown, closed trades, win rate, profit factor, fees, and remaining open quantity. A null profit factor means there were profitable closed trades but no losing closed trades in that sample. Backtests are historical simulations, not predictions or proof of future profitability. They do not place exchange orders.
