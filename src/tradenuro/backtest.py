@@ -1,9 +1,9 @@
 """Historical, long-only spot backtester with next-candle execution.
 
-Signals are calculated using a candle close and can only fill at the following
-candle open. This avoids same-candle look-ahead. The engine is simulation-only.
+Signals use candle closes and fill no earlier than the following candle open.
+This is a simulation engine; it contains no exchange order client.
 """
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Iterable
 
@@ -26,7 +26,7 @@ class BacktestResult:
     wins: int
     losses: int
     win_rate_pct: float
-    profit_factor: float
+    profit_factor: float | None
     fees_paid: float
     final_cash: float
     open_position_qty: float
@@ -56,12 +56,16 @@ def run_backtest(
     for row in rows:
         if not required.issubset(row):
             raise ValueError("Each candle must include open, high, low, and close")
-        if min(float(row[k]) for k in required) <= 0:
+        prices = [float(row[k]) for k in required]
+        if min(prices) <= 0:
             raise ValueError("Candle prices must be positive")
+        if float(row["high"]) < max(float(row["open"]), float(row["close"]), float(row["low"])):
+            raise ValueError("Invalid candle: high is below another OHLC value")
+        if float(row["low"]) > min(float(row["open"]), float(row["close"]), float(row["high"])):
+            raise ValueError("Invalid candle: low is above another OHLC value")
 
     cash = float(starting_capital)
     qty = 0.0
-    entry_price = 0.0
     stop_price = 0.0
     entry_cost = 0.0
     daily_anchor = float(starting_capital)
@@ -73,14 +77,18 @@ def run_backtest(
     def utc_day(row: dict, index: int) -> str:
         stamp = row.get("open_time")
         if stamp is None:
-            return str(index // 96)  # deterministic fallback for 15m test data
+            return str(index // 96)
         return datetime.fromtimestamp(float(stamp) / 1000, tz=timezone.utc).date().isoformat()
 
-    def mark(price: float) -> float:
+    def mark(price: float, liquidation_value: bool = False) -> float:
+        if qty <= 0:
+            return cash
+        if liquidation_value:
+            return cash + qty * price * (1 - slippage_rate) * (1 - fee_rate)
         return cash + qty * price
 
     def close_position(raw_fill: float) -> None:
-        nonlocal cash, qty, entry_price, stop_price, entry_cost, fees
+        nonlocal cash, qty, stop_price, entry_cost, fees
         fill = raw_fill * (1 - slippage_rate)
         gross = qty * fill
         exit_fee = gross * fee_rate
@@ -89,28 +97,23 @@ def run_backtest(
         closed_pnls.append(proceeds - entry_cost)
         cash += proceeds
         qty = 0.0
-        entry_price = 0.0
         stop_price = 0.0
         entry_cost = 0.0
 
-    # At index i, signal sees data only through close[i]; execution occurs at open[i+1].
+    # A signal at close[i] may only trade at open[i+1].
     for i in range(21, len(rows) - 1):
         current = rows[i]
         next_bar = rows[i + 1]
         close = float(current["close"])
         day = utc_day(current, i)
-        current_equity = mark(close)
+        current_equity = mark(close, liquidation_value=True)
         if day != daily_key:
             daily_key = day
             daily_anchor = current_equity
 
         signal = generate_signal([float(x["close"]) for x in rows[: i + 1]])
-        open_next = float(next_bar["open"])
-
-        # Protective stop is evaluated on the next candle. If it gaps through
-        # the stop, the simulated fill is the worse opening price.
+        next_open = float(next_bar["open"])
         if qty > 0:
-            next_open = float(next_bar["open"])
             next_low = float(next_bar["low"])
             if next_open <= stop_price:
                 equity_curve.append(mark(next_open, liquidation_value=True))
@@ -123,28 +126,26 @@ def run_backtest(
             else:
                 equity_curve.append(mark(next_low, liquidation_value=True))
         elif daily_loss_allowed(daily_anchor, current_equity, max_daily_loss_pct) and signal.action == "BUY":
-            fill = open_next * (1 + slippage_rate)
-            stop = fill * (1 - stop_loss_pct / 100)
-            decision = size_position(current_equity, fill, stop, risk_pct)
+            entry = next_open * (1 + slippage_rate)
+            stop = entry * (1 - stop_loss_pct / 100)
+            decision = size_position(current_equity, entry, stop, risk_pct)
             if decision.allowed:
-                affordable = cash / (fill * (1 + fee_rate))
-                buy_qty = min(decision.quantity, affordable)
-                gross = buy_qty * fill
+                buy_qty = min(decision.quantity, cash / (entry * (1 + fee_rate)))
+                gross = buy_qty * entry
                 entry_fee = gross * fee_rate
                 total_cost = gross + entry_fee
                 if buy_qty > 0 and total_cost <= cash:
                     cash -= total_cost
                     qty = buy_qty
-                    entry_price = fill
                     stop_price = stop
                     entry_cost = total_cost
                     fees += entry_fee
-
-        equity_curve.append(mark(float(next_bar["close"])))
+        equity_curve.append(mark(float(next_bar["close"]), liquidation_value=True))
 
     final_price = float(rows[-1]["close"])
-    ending_equity = mark(final_price)
-    # Buy-and-hold baseline uses the same entry/exit fee and slippage assumptions.
+    ending_equity = mark(final_price, liquidation_value=True)
+
+    # Buy-and-hold enters at the same first executable candle as the strategy.
     bh_entry = float(rows[22]["open"]) * (1 + slippage_rate)
     bh_qty = starting_capital / (bh_entry * (1 + fee_rate))
     bh_exit = final_price * (1 - slippage_rate)
@@ -159,7 +160,7 @@ def run_backtest(
 
     gains = sum(p for p in closed_pnls if p > 0)
     losses_cash = abs(sum(p for p in closed_pnls if p < 0))
-    profit_factor = gains / losses_cash if losses_cash else (float("inf") if gains else 0.0)
+    profit_factor = gains / losses_cash if losses_cash else (None if gains else 0.0)
     trade_count = len(closed_pnls)
     wins = sum(p > 0 for p in closed_pnls)
     return BacktestResult(
@@ -172,7 +173,7 @@ def run_backtest(
         wins=wins,
         losses=trade_count - wins,
         win_rate_pct=round(wins / trade_count * 100, 2) if trade_count else 0.0,
-        profit_factor=round(profit_factor, 4) if profit_factor != float("inf") else profit_factor,
+        profit_factor=round(profit_factor, 4) if profit_factor is not None else None,
         fees_paid=round(fees, 8),
         final_cash=round(cash, 8),
         open_position_qty=round(qty, 10),
