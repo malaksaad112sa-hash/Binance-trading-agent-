@@ -104,4 +104,4 @@ Run it with:
 PYTHONPATH=. python -m src.tradenuro.evaluation_cli --symbol BTCUSDT --interval 15m --candles 5000 --capital 100
 ```
 
-The GitHub Actions workflow publishes a JSON report artifact. Treat the final out-of-sample result as the key generalization check; a good training or validation result does not establish future profitability. The current strategy remains research-only, and live order placement remains unavailable.
+The GitHub Actions workflow publishes a JSON report artifact. It also reruns the untouched out-of-sample segment under moderate and severe fee/slippage assumptions to expose cost sensitivity. Treat the final out-of-sample result as the key generalization check; a good training or validation result does not establish future profitability. The current strategy remains research-only, and live order placement remains unavailable.
