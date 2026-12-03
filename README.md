@@ -92,3 +92,16 @@ PYTHONPATH=. python -m src.tradenuro.backtest_cli --symbol BTCUSDT --interval 15
 ```
 
 The report includes strategy return, buy-and-hold return, maximum drawdown, closed trades, win rate, profit factor, fees, and remaining open quantity. A null profit factor means there were profitable closed trades but no losing closed trades in that sample. Backtests are historical simulations, not predictions or proof of future profitability. They do not place exchange orders.
+
+
+## Chronological out-of-sample evaluation
+
+A separate evaluation command splits the candle history in chronological order: 60% training period, 20% validation period, and a final 20% untouched out-of-sample period. Each segment starts with fresh simulated capital, while its indicators retain earlier historical closes for warm-up. The data is never shuffled, and this stage does not optimize parameters against the final test segment.
+
+Run it with:
+
+```bash
+PYTHONPATH=. python -m src.tradenuro.evaluation_cli --symbol BTCUSDT --interval 15m --candles 5000 --capital 100
+```
+
+The GitHub Actions workflow publishes a JSON report artifact. Treat the final out-of-sample result as the key generalization check; a good training or validation result does not establish future profitability. The current strategy remains research-only, and live order placement remains unavailable.
