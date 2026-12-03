@@ -33,3 +33,10 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Python / secrets
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
