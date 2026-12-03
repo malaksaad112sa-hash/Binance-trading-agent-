@@ -1,0 +1,30 @@
+name: TradeNuro historical backtest
+on:
+  push:
+    branches: ["foundation/testnet-first"]
+    paths:
+      - "src/tradenuro/**"
+      - "requirements.txt"
+      - ".github/workflows/backtest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  historical-backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Run BTCUSDT 15m historical simulation
+        run: |
+          mkdir -p reports
+          PYTHONPATH=. python -m src.tradenuro.backtest_cli --symbol BTCUSDT --interval 15m --candles 5000 --capital 100 > reports/backtest_latest.json
+          cat reports/backtest_latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tradenuro-historical-backtest
+          path: reports/backtest_latest.json
+          retention-days: 30
