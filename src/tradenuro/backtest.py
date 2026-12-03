@@ -166,8 +166,10 @@ def run_backtest(
                     entry_cost = total_cost
                     entry_index = i + 1
                     entry_fill = entry
-                    entry_rsi = signal.rsi
-                    entry_ema_gap_pct = (signal.ema_fast / signal.ema_slow - 1) * 100 if signal.ema_slow else 0.0
+                    entry_rsi = float(getattr(signal, "rsi", 0.0))
+                    signal_fast = float(getattr(signal, "ema_fast", 0.0))
+                    signal_slow = float(getattr(signal, "ema_slow", 0.0))
+                    entry_ema_gap_pct = (signal_fast / signal_slow - 1) * 100 if signal_slow else 0.0
                     fees += entry_fee
         equity_curve.append(mark(float(next_bar["close"]), liquidation_value=True))
 
