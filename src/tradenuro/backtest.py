@@ -43,10 +43,16 @@ def run_backtest(
     fee_rate: float = FEE_RATE,
     slippage_rate: float = SLIPPAGE_RATE,
     stop_loss_pct: float = STOP_LOSS_PCT,
+    start_index: int = 21,
+    end_index: int | None = None,
 ) -> BacktestResult:
     rows = list(candles)
     if len(rows) < 23:
         raise ValueError("At least 23 candles are required for warmup and next-candle execution")
+    if end_index is None:
+        end_index = len(rows)
+    if start_index < 21 or end_index > len(rows) or end_index - start_index < 2:
+        raise ValueError("Evaluation window must start at index 21 or later and contain at least two candles")
     if starting_capital <= 0 or not 0 < risk_pct <= 1 or not 0 < max_daily_loss_pct <= 2:
         raise ValueError("Invalid capital or risk configuration")
     if fee_rate < 0 or slippage_rate < 0 or not 0 < stop_loss_pct < 100:
@@ -101,7 +107,7 @@ def run_backtest(
         entry_cost = 0.0
 
     # A signal at close[i] may only trade at open[i+1].
-    for i in range(21, len(rows) - 1):
+    for i in range(start_index, end_index - 1):
         current = rows[i]
         next_bar = rows[i + 1]
         close = float(current["close"])
@@ -142,11 +148,11 @@ def run_backtest(
                     fees += entry_fee
         equity_curve.append(mark(float(next_bar["close"]), liquidation_value=True))
 
-    final_price = float(rows[-1]["close"])
+    final_price = float(rows[end_index - 1]["close"])
     ending_equity = mark(final_price, liquidation_value=True)
 
     # Buy-and-hold enters at the same first executable candle as the strategy.
-    bh_entry = float(rows[22]["open"]) * (1 + slippage_rate)
+    bh_entry = float(rows[start_index + 1]["open"]) * (1 + slippage_rate)
     bh_qty = starting_capital / (bh_entry * (1 + fee_rate))
     bh_exit = final_price * (1 - slippage_rate)
     buy_hold_equity = bh_qty * bh_exit * (1 - fee_rate)
