@@ -27,6 +27,7 @@ def test_backtest_uses_next_candle_open_and_accounts_for_costs(monkeypatch):
     candles[22]["open"] = 100.0
     candles[22]["low"] = 99.0
     candles[23]["open"] = 110.0
+    candles[23]["high"] = 111.0
     candles[23]["low"] = 109.0
     candles[23]["close"] = 110.0
 
