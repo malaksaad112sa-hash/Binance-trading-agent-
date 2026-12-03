@@ -36,6 +36,10 @@ def test_backtest_uses_next_candle_open_and_accounts_for_costs(monkeypatch):
     assert result.wins == 1
     assert result.ending_equity > 100
     assert result.fees_paid > 0
+    assert len(result.trade_log) == 1
+    assert result.trade_log[0]["exit_reason"] == "sell_signal"
+    assert result.trade_log[0]["bars_held"] == 1
+    assert result.trade_log[0]["net_pnl_usdt"] > 0
     assert calls["count"] == 2
 
 
@@ -56,4 +60,6 @@ def test_backtest_stop_loss_is_triggered_by_intrabar_low(monkeypatch):
     result = backtest.run_backtest(candles)
     # Stop is reached within candle 22, with exit simulated at stop minus slippage.
     assert result.trades == 1
+    assert result.trade_log[0]["exit_reason"] == "stop_loss"
+    assert result.trade_log[0]["net_pnl_usdt"] < 0
     assert result.ending_equity < 100
