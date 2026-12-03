@@ -46,6 +46,7 @@ def run_backtest(
     stop_loss_pct: float = STOP_LOSS_PCT,
     start_index: int = 21,
     end_index: int | None = None,
+    min_slow_ema_slope_pct: float = 0.0,
 ) -> BacktestResult:
     rows = list(candles)
     if len(rows) < 23:
@@ -56,6 +57,8 @@ def run_backtest(
         raise ValueError("Evaluation window must start at index 21 or later and contain at least two candles")
     if starting_capital <= 0 or not 0 < risk_pct <= 1 or not 0 < max_daily_loss_pct <= 2:
         raise ValueError("Invalid capital or risk configuration")
+    if min_slow_ema_slope_pct < 0:
+        raise ValueError("Minimum EMA slope filter cannot be negative")
     if fee_rate < 0 or slippage_rate < 0 or not 0 < stop_loss_pct < 100:
         raise ValueError("Invalid fee, slippage, or stop-loss configuration")
 
@@ -84,6 +87,7 @@ def run_backtest(
     entry_fill = 0.0
     entry_rsi = 0.0
     entry_ema_gap_pct = 0.0
+    entry_slow_slope_pct = 0.0
     equity_curve: list[float] = [float(starting_capital)]
 
     def utc_day(row: dict, index: int) -> str:
@@ -116,6 +120,7 @@ def run_backtest(
             "exit_price": round(fill, 8),
             "entry_rsi": round(entry_rsi, 4),
             "entry_ema_gap_pct": round(entry_ema_gap_pct, 5),
+            "entry_slow_ema_slope_pct": round(entry_slow_slope_pct, 5),
             "net_pnl_usdt": round(net_pnl, 8),
             "net_return_pct": round(net_pnl / entry_cost * 100, 4) if entry_cost else 0.0,
             "exit_reason": exit_reason,
@@ -150,7 +155,9 @@ def run_backtest(
                 close_position(next_open, "sell_signal", i + 1)
             else:
                 equity_curve.append(mark(next_low, liquidation_value=True))
-        elif daily_loss_allowed(daily_anchor, current_equity, max_daily_loss_pct) and signal.action == "BUY":
+        elif (daily_loss_allowed(daily_anchor, current_equity, max_daily_loss_pct)
+              and signal.action == "BUY"
+              and float(getattr(signal, "ema_slow_slope_pct", 0.0)) >= min_slow_ema_slope_pct):
             entry = next_open * (1 + slippage_rate)
             stop = entry * (1 - stop_loss_pct / 100)
             decision = size_position(current_equity, entry, stop, risk_pct)
@@ -165,11 +172,13 @@ def run_backtest(
                     stop_price = stop
                     entry_cost = total_cost
                     entry_index = i + 1
+                    entry_slow_slope_pct = float(getattr(signal, "ema_slow_slope_pct", 0.0))
                     entry_fill = entry
                     entry_rsi = float(getattr(signal, "rsi", 0.0))
                     signal_fast = float(getattr(signal, "ema_fast", 0.0))
                     signal_slow = float(getattr(signal, "ema_slow", 0.0))
                     entry_ema_gap_pct = (signal_fast / signal_slow - 1) * 100 if signal_slow else 0.0
+                    entry_slow_slope_pct = float(getattr(signal, "ema_slow_slope_pct", 0.0))
                     fees += entry_fee
         equity_curve.append(mark(float(next_bar["close"]), liquidation_value=True))
 
