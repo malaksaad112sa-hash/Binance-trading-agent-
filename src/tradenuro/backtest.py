@@ -113,11 +113,15 @@ def run_backtest(
             next_open = float(next_bar["open"])
             next_low = float(next_bar["low"])
             if next_open <= stop_price:
+                equity_curve.append(mark(next_open, liquidation_value=True))
                 close_position(next_open)
             elif next_low <= stop_price:
+                equity_curve.append(mark(stop_price, liquidation_value=True))
                 close_position(stop_price)
             elif signal.action == "SELL":
                 close_position(next_open)
+            else:
+                equity_curve.append(mark(next_low, liquidation_value=True))
         elif daily_loss_allowed(daily_anchor, current_equity, max_daily_loss_pct) and signal.action == "BUY":
             fill = open_next * (1 + slippage_rate)
             stop = fill * (1 - stop_loss_pct / 100)
@@ -141,7 +145,7 @@ def run_backtest(
     final_price = float(rows[-1]["close"])
     ending_equity = mark(final_price)
     # Buy-and-hold baseline uses the same entry/exit fee and slippage assumptions.
-    bh_entry = float(rows[21]["open"]) * (1 + slippage_rate)
+    bh_entry = float(rows[22]["open"]) * (1 + slippage_rate)
     bh_qty = starting_capital / (bh_entry * (1 + fee_rate))
     bh_exit = final_price * (1 - slippage_rate)
     buy_hold_equity = bh_qty * bh_exit * (1 - fee_rate)
