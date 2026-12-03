@@ -1,0 +1,31 @@
+name: TradeNuro chronological evaluation
+on:
+  push:
+    branches: ["foundation/testnet-first"]
+    paths:
+      - "src/tradenuro/**"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/evaluation.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chronological-evaluation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Run 60/20/20 chronological evaluation
+        run: |
+          mkdir -p reports
+          PYTHONPATH=. python -m src.tradenuro.evaluation_cli --symbol BTCUSDT --interval 15m --candles 5000 --capital 100 > reports/evaluation_latest.json
+          cat reports/evaluation_latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tradenuro-chronological-evaluation
+          path: reports/evaluation_latest.json
+          retention-days: 30
