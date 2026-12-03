@@ -63,3 +63,14 @@ def test_backtest_stop_loss_is_triggered_by_intrabar_low(monkeypatch):
     assert result.trade_log[0]["exit_reason"] == "stop_loss"
     assert result.trade_log[0]["net_pnl_usdt"] < 0
     assert result.ending_equity < 100
+
+
+def test_optional_slow_ema_slope_filter_blocks_weak_trend_entries(monkeypatch):
+    class WeakSlopeSignal:
+        action = "BUY"
+        ema_slow_slope_pct = 0.01
+
+    monkeypatch.setattr(backtest, "generate_signal", lambda closes: WeakSlopeSignal())
+    result = backtest.run_backtest(make_candles(), min_slow_ema_slope_pct=0.02)
+    assert result.trades == 0
+    assert result.final_cash == pytest.approx(100.0)
