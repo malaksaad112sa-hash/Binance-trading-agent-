@@ -54,3 +54,16 @@ PYTHONPATH=src pytest -q
 ## Roadmap
 
 Historical backtesting -> paper portfolio ledger -> testnet order validation -> extended Testnet soak testing -> independent safety review. Live trading remains out of scope until every validation gate passes and the user separately approves.
+
+
+## Autonomous paper mode (new)
+
+The continuous paper runner reads public market candles, evaluates the research signal, simulates fills with conservative fee/slippage assumptions, tracks a local paper portfolio, enforces a stop-loss and daily drawdown lock, and persists state to `data/paper_state.json`. It never authenticates to Binance and never submits orders.
+
+Run it locally after installing dependencies and setting `TRADING_MODE=paper`:
+
+```bash
+PYTHONPATH=. python -m src.tradenuro.paper_bot
+```
+
+Stop the process to end the loop. The default polling interval is 60 seconds (override with `POLL_SECONDS`). Paper results are simulations, not evidence of profitability. The Testnet client remains separate and has no actual order-placement method. Live mode remains blocked.
