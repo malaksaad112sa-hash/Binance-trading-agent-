@@ -110,3 +110,8 @@ The GitHub Actions workflow publishes a JSON report artifact. It also reruns the
 ### Trade-level diagnostics
 
 Historical backtest reports now include a `trade_log` for each closed position: entry/exit candle indexes and prices, holding duration, entry RSI, EMA spread at entry, net P&L after modeled fees, net return, and exit classification (`sell_signal`, `stop_loss`, or `stop_gap`). This is intended to identify whether losses are concentrated in weak momentum entries, narrow trend spreads, or stop exits. Diagnostics are descriptive only; they do not automatically alter strategy parameters or authorize trading.
+
+
+### Controlled trend-filter experiment
+
+The evaluation workflow also compares the baseline with one predeclared trend-persistence candidate: a 21-period EMA rising by at least 0.02% over the prior three completed candles before a new long entry. Candidate metrics are produced for training and validation only. The final out-of-sample holdout is not evaluated for this candidate, and no parameter search or automatic promotion is performed. The candidate is research-only; baseline settings and paper/testnet safety gates remain unchanged.
