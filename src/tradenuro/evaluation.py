@@ -17,6 +17,7 @@ class EvaluationReport:
     train: dict
     validation: dict
     out_of_sample: dict
+    cost_stress: dict
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -57,11 +58,32 @@ def run_chronological_evaluation(
             end_index=end,
         )
 
+    base_train = segment(21, train_end)
+    base_validation = segment(train_end, validation_end)
+    base_oos = segment(validation_end, len(rows))
+
+    def stressed_oos(fee: float, slippage: float) -> dict:
+        return run_backtest(
+            rows,
+            starting_capital=starting_capital,
+            risk_pct=risk_pct,
+            max_daily_loss_pct=max_daily_loss_pct,
+            fee_rate=fee,
+            slippage_rate=slippage,
+            stop_loss_pct=stop_loss_pct,
+            start_index=validation_end,
+            end_index=len(rows),
+        ).to_dict()
+
     return EvaluationReport(
         candles=len(rows),
         train_end_index=train_end,
         validation_end_index=validation_end,
-        train=segment(21, train_end).to_dict(),
-        validation=segment(train_end, validation_end).to_dict(),
-        out_of_sample=segment(validation_end, len(rows)).to_dict(),
+        train=base_train.to_dict(),
+        validation=base_validation.to_dict(),
+        out_of_sample=base_oos.to_dict(),
+        cost_stress={
+            "moderate": stressed_oos(fee_rate * 1.5, slippage_rate * 2),
+            "severe": stressed_oos(fee_rate * 2, slippage_rate * 4),
+        },
     )
