@@ -1,0 +1,22 @@
+services:
+  tradenuro-paper:
+    build: .
+    container_name: tradenuro-paper
+    restart: unless-stopped
+    environment:
+      TRADING_MODE: paper
+      SYMBOL: BTCUSDT
+      INTERVAL: 15m
+      STARTING_CAPITAL_USDT: "100"
+      RISK_PER_TRADE_PCT: "0.5"
+      MAX_DAILY_LOSS_PCT: "2"
+      POLL_SECONDS: "60"
+      PAPER_STATE_PATH: /app/data/paper_state.json
+    volumes:
+      - tradenuro_state:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  tradenuro_state:
