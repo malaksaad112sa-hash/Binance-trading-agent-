@@ -70,13 +70,9 @@ class PaperEngine:
         action = "HOLD"
         marked_equity = self.state.cash + self.state.position_qty * price
 
-        # Hard daily stop: do not open new risk after the configured drawdown.
-        if not daily_loss_allowed(self.state.daily_start_equity, marked_equity,
-                                  self.max_daily_loss_pct):
-            self.state.last_action = "DAILY_LOSS_LOCK"
-            self.save()
-            return self.snapshot(price, "DAILY_LOSS_LOCK")
-
+        # Daily loss lock blocks new entries, but never blocks risk-reducing exits.
+        daily_allowed = daily_loss_allowed(self.state.daily_start_equity, marked_equity,
+                                           self.max_daily_loss_pct)
         if self.state.position_qty > 0:
             stop_hit = price <= self.state.stop_price
             if stop_hit or signal.action == "SELL":
@@ -90,6 +86,10 @@ class PaperEngine:
                 self.state.stop_price = 0.0
                 self.state.trades += 1
                 action = "PAPER_SELL_STOP" if stop_hit else "PAPER_SELL_SIGNAL"
+            elif not daily_allowed:
+                action = "DAILY_LOSS_LOCK_HOLD"
+        elif not daily_allowed:
+            action = "DAILY_LOSS_LOCK"
         elif signal.action == "BUY":
             entry = price * (1 + SLIPPAGE_RATE)
             stop = entry * (1 - STOP_LOSS_PCT / 100)
