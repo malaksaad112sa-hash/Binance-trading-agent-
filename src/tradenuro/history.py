@@ -2,7 +2,7 @@
 import time
 import requests
 
-PUBLIC_DATA_URL = "https://api.binance.com"
+PUBLIC_DATA_URL = "https://data-api.binance.vision"
 
 
 def fetch_historical_klines(symbol: str = "BTCUSDT", interval: str = "15m",
