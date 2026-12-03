@@ -67,3 +67,15 @@ PYTHONPATH=. python -m src.tradenuro.paper_bot
 ```
 
 Stop the process to end the loop. The default polling interval is 60 seconds (override with `POLL_SECONDS`). Paper results are simulations, not evidence of profitability. The Testnet client remains separate and has no actual order-placement method. Live mode remains blocked.
+
+
+## Container deployment
+
+A restartable, paper-only container is included. It has no Binance credentials, no write-capable exchange client, and stores its simulated ledger in a Docker-managed volume.
+
+```bash
+docker compose up -d --build
+docker compose logs -f tradenuro-paper
+```
+
+The container is configured with `restart: unless-stopped`, a read-only application filesystem, and a persistent state volume. This is an operational deployment template; it does not mean a cloud server has been provisioned or that a process is currently running.
