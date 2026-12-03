@@ -14,3 +14,9 @@ def test_signal_requires_sufficient_history():
 def test_signal_returns_allowed_action():
     values = [100 + i * 0.1 for i in range(60)]
     assert generate_signal(values).action in {"BUY", "SELL", "HOLD"}
+
+
+def test_signal_reports_slow_ema_slope():
+    values = [100.0 + i * 0.2 for i in range(60)]
+    signal = generate_signal(values)
+    assert signal.ema_slow_slope_pct > 0
