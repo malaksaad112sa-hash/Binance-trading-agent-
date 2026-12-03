@@ -1,5 +1,5 @@
 """Autonomous paper-trading engine. This module never sends exchange orders."""
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -52,32 +52,34 @@ class PaperEngine:
         temp.write_text(json.dumps(asdict(self.state), indent=2), encoding="utf-8")
         temp.replace(self.state_path)
 
-    def _reset_daily_anchor(self, now: datetime) -> None:
+    def _reset_daily_anchor(self, now: datetime, mark_price: float) -> None:
         day = now.astimezone(timezone.utc).date().isoformat()
         if self.state.daily_date != day:
             self.state.daily_date = day
-            self.state.daily_start_equity = self.state.equity
+            self.state.daily_start_equity = self.state.cash + self.state.position_qty * mark_price
 
     def run_cycle(self, closed_candles: list[dict], now: datetime | None = None) -> dict:
         if len(closed_candles) < 22:
             raise ValueError("At least 22 closed candles are required")
         now = now or datetime.now(timezone.utc)
-        self._reset_daily_anchor(now)
         closes = [float(c["close"]) for c in closed_candles]
         signal = generate_signal(closes)
         price = closes[-1]
+        self._reset_daily_anchor(now, price)
         self.state.last_signal = signal.action
         action = "HOLD"
+        marked_equity = self.state.cash + self.state.position_qty * price
 
         # Hard daily stop: do not open new risk after the configured drawdown.
-        if not daily_loss_allowed(self.state.daily_start_equity, self.state.equity,
+        if not daily_loss_allowed(self.state.daily_start_equity, marked_equity,
                                   self.max_daily_loss_pct):
             self.state.last_action = "DAILY_LOSS_LOCK"
             self.save()
             return self.snapshot(price, "DAILY_LOSS_LOCK")
 
         if self.state.position_qty > 0:
-            if price <= self.state.stop_price or signal.action == "SELL":
+            stop_hit = price <= self.state.stop_price
+            if stop_hit or signal.action == "SELL":
                 fill = price * (1 - SLIPPAGE_RATE)
                 proceeds = self.state.position_qty * fill * (1 - FEE_RATE)
                 cost_basis = self.state.position_qty * self.state.entry_price
@@ -87,7 +89,7 @@ class PaperEngine:
                 self.state.entry_price = 0.0
                 self.state.stop_price = 0.0
                 self.state.trades += 1
-                action = "PAPER_SELL_STOP" if price <= self.state.stop_price else "PAPER_SELL_SIGNAL"
+                action = "PAPER_SELL_STOP" if stop_hit else "PAPER_SELL_SIGNAL"
         elif signal.action == "BUY":
             entry = price * (1 + SLIPPAGE_RATE)
             stop = entry * (1 - STOP_LOSS_PCT / 100)
