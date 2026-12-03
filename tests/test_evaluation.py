@@ -29,11 +29,15 @@ def test_evaluation_has_chronological_non_overlapping_segments():
     assert report.validation_end_index == 160
     assert set(report.to_dict()) == {
         "candles", "train_end_index", "validation_end_index",
-        "train", "validation", "out_of_sample", "cost_stress",
+        "train", "validation", "out_of_sample", "cost_stress", "research_candidates",
     }
     assert set(report.cost_stress) == {"moderate", "severe"}
     assert report.cost_stress["moderate"]["starting_capital"] == 100
     assert report.cost_stress["severe"]["starting_capital"] == 100
+    candidate = report.research_candidates["slow_ema_3bar_slope_min_0_02_pct"]
+    assert candidate["holdout_evaluated"] is False
+    assert candidate["training"]["starting_capital"] == 100
+    assert candidate["validation"]["starting_capital"] == 100
 
 
 def test_evaluation_reuses_prior_history_but_resets_segment_capital():
