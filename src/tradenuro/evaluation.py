@@ -18,6 +18,7 @@ class EvaluationReport:
     validation: dict
     out_of_sample: dict
     cost_stress: dict
+    research_candidates: dict
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -62,6 +63,20 @@ def run_chronological_evaluation(
     base_validation = segment(train_end, validation_end)
     base_oos = segment(validation_end, len(rows))
 
+    # One predeclared trend-persistence candidate. It is evaluated only on
+    # train/validation; the final holdout is deliberately not run for candidates.
+    candidate_threshold = 0.02
+    def candidate_segment(start: int, end: int) -> dict:
+        return run_backtest(
+            rows,
+            **common,
+            start_index=max(21, start),
+            end_index=end,
+            min_slow_ema_slope_pct=candidate_threshold,
+        ).to_dict()
+    candidate_train = candidate_segment(21, train_end)
+    candidate_validation = candidate_segment(train_end, validation_end)
+
     def stressed_oos(fee: float, slippage: float) -> dict:
         return run_backtest(
             rows,
@@ -82,6 +97,14 @@ def run_chronological_evaluation(
         train=base_train.to_dict(),
         validation=base_validation.to_dict(),
         out_of_sample=base_oos.to_dict(),
+        research_candidates={
+            "slow_ema_3bar_slope_min_0_02_pct": {
+                "filter": "Require the 21-period EMA to rise by at least 0.02% over the prior three completed candles before a new long entry",
+                "training": candidate_train,
+                "validation": candidate_validation,
+                "holdout_evaluated": False,
+            }
+        },
         cost_stress={
             "moderate": stressed_oos(fee_rate * 1.5, slippage_rate * 2),
             "severe": stressed_oos(fee_rate * 2, slippage_rate * 4),
