@@ -39,3 +39,18 @@ def test_paper_mode_never_exposes_order_client(tmp_path):
     engine = PaperEngine(str(tmp_path / "state.json"))
     assert not hasattr(engine, "place_order")
     assert not hasattr(engine, "client")
+
+
+def test_daily_loss_lock_does_not_block_stop_exit(tmp_path):
+    engine = PaperEngine(str(tmp_path / "state.json"), starting_capital=100)
+    engine.state.cash = 50
+    engine.state.position_qty = 0.001
+    engine.state.entry_price = 50000
+    engine.state.stop_price = 49250
+    engine.state.daily_start_equity = 100
+    engine.state.daily_date = "2026-12-03"
+    falling = [50000 - i * 100 for i in range(22)]
+    result = engine.run_cycle(candles(falling),
+                              now=datetime(2026, 12, 3, tzinfo=timezone.utc))
+    assert result["action"] == "PAPER_SELL_STOP"
+    assert result["position_qty"] == 0
