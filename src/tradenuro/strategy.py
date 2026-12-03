@@ -9,6 +9,7 @@ class Signal:
     ema_slow: float
     rsi: float
     reason: str
+    ema_slow_slope_pct: float = 0.0
 
 def ema(values: Sequence[float], period: int) -> list[float]:
     if period < 1 or len(values) < period:
@@ -43,9 +44,11 @@ def generate_signal(closes: Sequence[float], fast_period: int = 9, slow_period: 
     slow = ema(closes, slow_period)
     momentum = rsi(closes, rsi_period)
     price = float(closes[-1])
+    slope_lookback = 3
+    slow_slope_pct = ((slow[-1] / slow[-1 - slope_lookback]) - 1) * 100 if len(slow) > slope_lookback and slow[-1 - slope_lookback] else 0.0
     # Conservative trend/momentum filter; this is a research signal, not a profit guarantee.
     if fast[-1] > slow[-1] and price > slow[-1] and 50 < momentum < 70:
-        return Signal("BUY", price, fast[-1], slow[-1], momentum, "Uptrend with positive momentum")
+        return Signal("BUY", price, fast[-1], slow[-1], momentum, "Uptrend with positive momentum", slow_slope_pct)
     if fast[-1] < slow[-1] and price < slow[-1] and 30 < momentum < 50:
-        return Signal("SELL", price, fast[-1], slow[-1], momentum, "Downtrend with negative momentum")
-    return Signal("HOLD", price, fast[-1], slow[-1], momentum, "Trend/momentum conditions not aligned")
+        return Signal("SELL", price, fast[-1], slow[-1], momentum, "Downtrend with negative momentum", slow_slope_pct)
+    return Signal("HOLD", price, fast[-1], slow[-1], momentum, "Trend/momentum conditions not aligned", slow_slope_pct)
