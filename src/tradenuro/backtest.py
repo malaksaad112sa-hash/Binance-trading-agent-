@@ -30,6 +30,7 @@ class BacktestResult:
     fees_paid: float
     final_cash: float
     open_position_qty: float
+    trade_log: list[dict]
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -78,6 +79,11 @@ def run_backtest(
     daily_key = None
     fees = 0.0
     closed_pnls: list[float] = []
+    trade_log: list[dict] = []
+    entry_index = -1
+    entry_fill = 0.0
+    entry_rsi = 0.0
+    entry_ema_gap_pct = 0.0
     equity_curve: list[float] = [float(starting_capital)]
 
     def utc_day(row: dict, index: int) -> str:
@@ -93,14 +99,27 @@ def run_backtest(
             return cash + qty * price * (1 - slippage_rate) * (1 - fee_rate)
         return cash + qty * price
 
-    def close_position(raw_fill: float) -> None:
+    def close_position(raw_fill: float, exit_reason: str, exit_index: int) -> None:
         nonlocal cash, qty, stop_price, entry_cost, fees
         fill = raw_fill * (1 - slippage_rate)
         gross = qty * fill
         exit_fee = gross * fee_rate
         proceeds = gross - exit_fee
         fees += exit_fee
-        closed_pnls.append(proceeds - entry_cost)
+        net_pnl = proceeds - entry_cost
+        closed_pnls.append(net_pnl)
+        trade_log.append({
+            "entry_index": entry_index,
+            "exit_index": exit_index,
+            "bars_held": exit_index - entry_index,
+            "entry_price": round(entry_fill, 8),
+            "exit_price": round(fill, 8),
+            "entry_rsi": round(entry_rsi, 4),
+            "entry_ema_gap_pct": round(entry_ema_gap_pct, 5),
+            "net_pnl_usdt": round(net_pnl, 8),
+            "net_return_pct": round(net_pnl / entry_cost * 100, 4) if entry_cost else 0.0,
+            "exit_reason": exit_reason,
+        })
         cash += proceeds
         qty = 0.0
         stop_price = 0.0
@@ -123,12 +142,12 @@ def run_backtest(
             next_low = float(next_bar["low"])
             if next_open <= stop_price:
                 equity_curve.append(mark(next_open, liquidation_value=True))
-                close_position(next_open)
+                close_position(next_open, "stop_gap", i + 1)
             elif next_low <= stop_price:
                 equity_curve.append(mark(stop_price, liquidation_value=True))
-                close_position(stop_price)
+                close_position(stop_price, "stop_loss", i + 1)
             elif signal.action == "SELL":
-                close_position(next_open)
+                close_position(next_open, "sell_signal", i + 1)
             else:
                 equity_curve.append(mark(next_low, liquidation_value=True))
         elif daily_loss_allowed(daily_anchor, current_equity, max_daily_loss_pct) and signal.action == "BUY":
@@ -145,6 +164,10 @@ def run_backtest(
                     qty = buy_qty
                     stop_price = stop
                     entry_cost = total_cost
+                    entry_index = i + 1
+                    entry_fill = entry
+                    entry_rsi = signal.rsi
+                    entry_ema_gap_pct = (signal.ema_fast / signal.ema_slow - 1) * 100 if signal.ema_slow else 0.0
                     fees += entry_fee
         equity_curve.append(mark(float(next_bar["close"]), liquidation_value=True))
 
@@ -183,4 +206,5 @@ def run_backtest(
         fees_paid=round(fees, 8),
         final_cash=round(cash, 8),
         open_position_qty=round(qty, 10),
+        trade_log=trade_log,
     )
