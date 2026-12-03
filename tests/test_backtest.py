@@ -49,8 +49,9 @@ def test_backtest_stop_loss_is_triggered_by_intrabar_low(monkeypatch):
 
     monkeypatch.setattr(backtest, "generate_signal", lambda closes: FakeSignal())
     candles = make_candles(24)
-    candles[22]["low"] = 90.0
+    candles[22]["low"] = 99.0
     candles[22]["open"] = 100.0
+    candles[23]["low"] = 90.0
     result = backtest.run_backtest(candles)
     # Stop is reached within candle 22, with exit simulated at stop minus slippage.
     assert result.trades == 1
