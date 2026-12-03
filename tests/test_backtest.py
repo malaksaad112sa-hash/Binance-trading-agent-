@@ -1,0 +1,58 @@
+import pytest
+
+from src.tradenuro import backtest
+
+
+def make_candles(count=24):
+    return [
+        {"open_time": i * 900000, "open": 100.0, "high": 101.0,
+         "low": 99.0, "close": 100.0, "close_time": i * 900000 + 899999}
+        for i in range(count)
+    ]
+
+
+def test_backtest_uses_next_candle_open_and_accounts_for_costs(monkeypatch):
+    calls = {"count": 0}
+
+    class FakeSignal:
+        def __init__(self, action):
+            self.action = action
+
+    def fake_signal(closes):
+        calls["count"] += 1
+        return FakeSignal("BUY" if len(closes) == 22 else "SELL")
+
+    monkeypatch.setattr(backtest, "generate_signal", fake_signal)
+    candles = make_candles()
+    candles[22]["open"] = 100.0
+    candles[22]["low"] = 99.0
+    candles[23]["open"] = 110.0
+    candles[23]["low"] = 109.0
+    candles[23]["close"] = 110.0
+
+    result = backtest.run_backtest(candles)
+    assert result.trades == 1
+    assert result.wins == 1
+    assert result.ending_equity > 100
+    assert result.fees_paid > 0
+    assert calls["count"] == 2
+
+
+def test_backtest_rejects_too_few_candles():
+    with pytest.raises(ValueError, match="At least 23"):
+        backtest.run_backtest(make_candles(22))
+
+
+def test_backtest_stop_loss_is_triggered_by_intrabar_low(monkeypatch):
+    class FakeSignal:
+        action = "BUY"
+
+    monkeypatch.setattr(backtest, "generate_signal", lambda closes: FakeSignal())
+    candles = make_candles(24)
+    candles[22]["low"] = 99.0
+    candles[22]["open"] = 100.0
+    candles[23]["low"] = 90.0
+    result = backtest.run_backtest(candles)
+    # Stop is reached within candle 22, with exit simulated at stop minus slippage.
+    assert result.trades == 1
+    assert result.ending_equity < 100
